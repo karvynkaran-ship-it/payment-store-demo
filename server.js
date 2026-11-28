@@ -6,10 +6,13 @@ const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 const app = express();
 
+// Settings that change between your computer and the live site
+const DOMAIN = process.env.DOMAIN || 'http://localhost:3000';
+const PORT = process.env.PORT || 3000;
+
 // Where paid orders are saved
 const ORDERS_FILE = path.join(__dirname, 'orders.json');
 
-// Read all saved orders (returns an empty list if the file doesn't exist yet)
 function readOrders() {
   try {
     return JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf8'));
@@ -18,7 +21,6 @@ function readOrders() {
   }
 }
 
-// Add one order to the file (skips it if we already saved this payment)
 function saveOrder(order) {
   const orders = readOrders();
   const alreadySaved = orders.some((o) => o.sessionId === order.sessionId);
@@ -36,7 +38,6 @@ app.post(
     const signature = req.headers['stripe-signature'];
     let event;
 
-    // Check that this message really came from Stripe
     try {
       event = stripe.webhooks.constructEvent(
         req.body,
@@ -48,7 +49,6 @@ app.post(
       return res.status(400).send('Invalid signature');
     }
 
-    // React to the payment succeeding
     if (event.type === 'checkout.session.completed') {
       const session = event.data.object;
 
@@ -60,7 +60,6 @@ app.post(
         session.currency
       );
 
-      // NEW: save the order
       saveOrder({
         sessionId: session.id,
         email: session.customer_details?.email,
@@ -70,7 +69,6 @@ app.post(
       });
     }
 
-    // Tell Stripe we received it
     res.json({ received: true });
   }
 );
@@ -118,8 +116,8 @@ app.post('/create-checkout-session', async (req, res) => {
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: line_items,
-      success_url: 'http://localhost:3000/success.html',
-      cancel_url: 'http://localhost:3000/',
+      success_url: `${DOMAIN}/success.html`,
+      cancel_url: `${DOMAIN}/`,
     });
 
     res.json({ url: session.url });
@@ -129,6 +127,6 @@ app.post('/create-checkout-session', async (req, res) => {
   }
 });
 
-app.listen(3000, () => {
-  console.log('Server running at http://localhost:3000');
+app.listen(PORT, () => {
+  console.log(`Server running at ${DOMAIN} (port ${PORT})`);
 });
